@@ -59,7 +59,8 @@ def connect(family: int, address: str, blocking: bool) -> tuple[str, float]:
 def main() -> int:
     """Run all cases."""
     subprocess.run(["ip", "link", "set", "dev", "lo", "up"], check=True)
-    slowest = {}
+    ## The fastest run counts: a busy machine can delay a single run.
+    fastest = {}
     for verdict in ("reject", "reject with tcp reset"):
         ruleset = RULESET.format(port=PORT, verdict=verdict)
         subprocess.run(["nft", "--file", "-"], input=ruleset, text=True, check=True)
@@ -71,16 +72,16 @@ def main() -> int:
                 if errors != "ECONNREFUSED":
                     print(f"CANNOT RUN: {name}: {errors} instead of ECONNREFUSED")
                     return 2
-                slowest[(verdict, blocking, name)] = max(seconds for _, seconds in results)
+                fastest[(verdict, blocking, name)] = min(seconds for _, seconds in results)
                 times = " ".join(f"{seconds * 1000:7.1f}" for _, seconds in results)
                 print(f"{verdict:21}  {'blocking' if blocking else 'non-blocking':12}  {name}"
                       f"  {errors}  ms: {times}  LockDroppedIcmps +{dropped_icmps() - before}")
 
-    if any(slowest[("reject with tcp reset", blocking, name)] > 0.5
+    if any(fastest[("reject with tcp reset", blocking, name)] > 0.5
            for blocking in (True, False) for name in TARGETS):
         print("CANNOT RUN: even 'reject with tcp reset' is slow here")
         return 2
-    if all(slowest[("reject", True, name)] > 0.5 for name in TARGETS):
+    if all(fastest[("reject", True, name)] > 0.5 for name in TARGETS):
         print("REPRODUCED: a blocking connect() waits for the first retransmission")
         return 0
     print("NOT REPRODUCED")

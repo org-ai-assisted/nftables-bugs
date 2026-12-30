@@ -30,8 +30,8 @@ Reproduced. Kernel 6.18.64, nft 1.1.3. Output of one run:
     move in two transactions, 5000 rules  transactions   332   packets that got through     0
     REPRODUCED: packets passed although old and new ruleset drop everything
 
-- Earlier priority, middle chain of 5000 rules: 15 to 21 packets per run.
-- Same priority, 5000 rules: 8 to 16 packets in 3 of 3 runs.
+- Earlier priority, middle chain of 5000 rules: 5 to 29 packets per run.
+- Same priority, 5000 rules: 8 to 16 packets in 4 of 4 runs.
 - Earlier priority, 100 rules: 0 or 1 packet per run.
 - Half of the moves go back to the later priority. By the source, only a move to
   the earlier priority can leak.
@@ -44,6 +44,13 @@ The long middle chain only makes the race easier to hit.
 ## Reproduction
 
     python3 reproduce.py
+
+The script loads 5000 rules in one transaction. If nft says "Message too long",
+raise the limit on the host first:
+
+    sudo sysctl net.core.wmem_max=2097152
+
+It works with 1048576, but not with 212992 or 425984.
 
 ## Cause
 

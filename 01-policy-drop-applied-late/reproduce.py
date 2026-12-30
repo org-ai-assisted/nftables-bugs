@@ -47,12 +47,15 @@ def nft(ruleset: str) -> None:
 
 def start_sender() -> int:
     """Start a process that sends without a pause. Returns its PID."""
+    parent = os.getpid()
     pid = os.fork()
     if pid:
         return pid
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    while True:
+    ## Ends by itself if the script is killed.
+    while os.getppid() == parent:
         sock.sendto(b"x", ("127.0.0.1", PORT))
+    os._exit(1)
 
 
 def stop_sender(pid: int) -> None:

@@ -60,6 +60,8 @@ Source links point to mainline as of 2026-12-30, commit
     bash 04-reload-keeps-policy-and-elements/reproduce.sh
 
 - Needs nft, iproute2, util-linux, python3 and unprivileged user namespaces.
+- 02 also needs a larger `net.core.wmem_max`, see
+  [there](02-moved-chain-missed-by-packet/README.md#reproduction).
 - Each script creates its own user and network namespace. The ruleset of the
   host is not touched.
 - Each takes less than a minute.

@@ -33,7 +33,7 @@ table inet t {{
   chain forward {{
     type filter hook forward priority filter; policy drop;
     {offload}
-    meta l4proto udp accept
+    meta l4proto udp counter accept
   }}
 }}
 """
@@ -66,13 +66,24 @@ def nft(ruleset: str) -> None:
     subprocess.run(["nft", "--file", "-"], input=ruleset, text=True, check=True)
 
 
+def forwarded() -> int:
+    """Packets that passed the forward chain. An offloaded flow skips the chain."""
+    ruleset = subprocess.check_output(["nft", "list", "ruleset"], text=True)
+    return int(ruleset.split("counter packets ")[1].split()[0])
+
+
 def serve() -> None:
-    """Answer every packet."""
+    """Answer every packet. Ends by itself if the script is killed."""
+    parent = os.getppid()
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind((SERVER, PORT))
+    sock.settimeout(1)
     print("ready", flush=True)
-    while True:
-        data, peer = sock.recvfrom(16)
+    while os.getppid() == parent:
+        try:
+            data, peer = sock.recvfrom(16)
+        except TimeoutError:
+            continue
         sock.sendto(data, peer)
 
 
@@ -141,6 +152,9 @@ def main() -> int:
             if before != sent:
                 print(f"CANNOT RUN: {before} of {sent} answers before the reload")
                 return 2
+            if offload and forwarded() >= sent:
+                print("CANNOT RUN: the flow was not offloaded")
+                return 2
             nft(reload + CLOSED)
             after[name], sent = answers(port, LONG_SECONDS if name == "flush table" else 0)
             new, new_sent = answers(port + 1)
@@ -170,6 +184,7 @@ if __name__ == "__main__":
     os.environ["PATH"] += ":/usr/sbin:/sbin"
     if sys.argv[1:2] == ["serve"]:
         serve()
+        sys.exit(1)
     if sys.argv[1:2] == ["ask"]:
         ask(int(sys.argv[2]), float(sys.argv[3]))
         sys.exit(0)

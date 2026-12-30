@@ -89,7 +89,9 @@ EOF
 )"; then
   printf '%s\n' "ACCEPTED: another priority for the same chain"
   result=1
-elif [[ "${message}" == *"with different declaration"* ]]; then
+elif [[ "${message}" == *"with different declaration"* ]] \
+  || [[ "${message}" == *"Operation not supported"* ]]; then
+  ## nft 1.0.6 only prints the error of the kernel, the second text.
   printf '%s\n' "REFUSED: another priority for the same chain" "${message}"
 else
   printf '%s\n' "CANNOT RUN: unexpected error of nft" "${message}"
