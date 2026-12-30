@@ -18,6 +18,10 @@ export LC_ALL=C
 export PATH="${PATH}:/usr/sbin:/sbin"
 
 if [ "${1:-}" != "--inside" ]; then
+  if ! unshare --user --map-root-user --net -- true; then
+    printf '%s\n' "CANNOT RUN: no user and network namespace"
+    exit 2
+  fi
   exit_code=0
   unshare --user --map-root-user --net -- bash "$0" --inside || exit_code="$?"
   exit "${exit_code}"
@@ -85,8 +89,11 @@ EOF
 )"; then
   printf '%s\n' "ACCEPTED: another priority for the same chain"
   result=1
-else
+elif [[ "${message}" == *"with different declaration"* ]]; then
   printf '%s\n' "REFUSED: another priority for the same chain" "${message}"
+else
+  printf '%s\n' "CANNOT RUN: unexpected error of nft" "${message}"
+  exit 2
 fi
 
 if [ "${result}" = "0" ]; then

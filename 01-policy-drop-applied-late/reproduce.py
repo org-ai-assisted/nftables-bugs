@@ -55,6 +55,13 @@ def start_sender() -> int:
         sock.sendto(b"x", ("127.0.0.1", PORT))
 
 
+def stop_sender(pid: int) -> None:
+    """Stop the sender. It must still have been running."""
+    os.kill(pid, signal.SIGKILL)
+    if os.waitpid(pid, 0)[1] != signal.SIGKILL:
+        raise OSError("the sender failed")
+
+
 def drain(sock: socket.socket) -> int:
     """Count the packets that wait in the socket."""
     count = 0
@@ -83,8 +90,7 @@ def measure(transactions: list[str], receiver: socket.socket) -> tuple[int, int]
                 time.sleep(0.1)
             arrived += drain(receiver)
     finally:
-        os.kill(sender, signal.SIGKILL)
-        os.waitpid(sender, 0)
+        stop_sender(sender)
     return reloads, arrived + drain(receiver)
 
 
@@ -98,8 +104,7 @@ def main() -> int:
     ## Proof that the sender works and that an open firewall lets packets in.
     sender = start_sender()
     time.sleep(0.2)
-    os.kill(sender, signal.SIGKILL)
-    os.waitpid(sender, 0)
+    stop_sender(sender)
     if not drain(receiver):
         print("CANNOT RUN: no packet arrives without a firewall")
         return 2
@@ -121,13 +126,11 @@ def main() -> int:
 
 if __name__ == "__main__":
     os.environ["PATH"] += ":/usr/sbin:/sbin"
-    if sys.argv[1:] != ["--inside"]:
-        os.execvp(
-            "unshare",
-            ["unshare", "--user", "--map-root-user", "--net", "--",
-             sys.executable, "-Bsu", os.path.abspath(__file__), "--inside"],
-        )
     try:
+        if sys.argv[1:] != ["--inside"]:
+            unshare = ["unshare", "--user", "--map-root-user", "--net", "--"]
+            subprocess.run([*unshare, "true"], check=True)
+            os.execvp("unshare", [*unshare, sys.executable, "-Bsu", os.path.abspath(__file__), "--inside"])
         sys.exit(main())
     except (OSError, subprocess.CalledProcessError) as error:
         print(f"CANNOT RUN: {error}")

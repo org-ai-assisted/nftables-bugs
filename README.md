@@ -5,7 +5,7 @@ Undocumented nftables / nf_tables behavior, each with a small reproduction scrip
 | # | Claim | Status | Reported before |
 |---|---|---|---|
 | [01](01-policy-drop-applied-late/) | Replacing a `policy drop` table in one transaction lets packets through. | undocumented, probably a bug | not found |
-| [02](02-moved-chain-missed-by-packet/) | A packet can miss both the old and the new chain when one transaction moves a chain to an earlier priority. | undocumented | not found |
+| [02](02-moved-chain-missed-by-packet/) | A packet can miss both the old and the new chain when one transaction replaces a chain and another chain runs in between. | undocumented | not found |
 | [03](03-offloaded-flow-survives-drop/) | An offloaded flow continues after `flush table` and a ruleset that drops everything. | undocumented | yes, 2022 |
 | [04](04-reload-keeps-policy-and-elements/) | `flush table` keeps chain policies and set elements. | background for 01 and 03, partly documented | - |
 | [05](05-output-reject-delays-connect/) | `reject` in the output hook delays a local `connect()` by one second. | undocumented, cause is in TCP, not in nftables | yes, 2018 |
@@ -18,7 +18,10 @@ none of this lets an unprivileged user open a firewall.
 
 - Do not rely on `policy drop` alone. End the chain with a `drop` rule (01).
 - Keep the table: `flush table`, not `delete table` or `flush ruleset` (01, 02).
-- Then state the policy, flush the sets and delete the flowtables (03, 04).
+- To change a priority, load the new chain first and delete the old one in a
+  second transaction (02).
+- Then state the policy, flush the sets, delete the flowtables and the chains that
+  are no longer used (03, 04).
 
 As one file. It also loads if the table does not exist yet:
 
@@ -45,7 +48,7 @@ All five reproduce on both kernels:
 
 | Kernel | nft | Runs |
 |---|---|---|
-| 6.18.64, 2 CPUs | 1.1.3 (Debian 13) | 02: 6, others: 4 |
+| 6.18.64, 2 CPUs | 1.1.3 (Debian 13) | at least 4 each |
 | 7.3.11 (Debian package 7.3.11-1, cloud), QEMU without KVM, 2 CPUs | 1.1.3 | 2 each |
 
 Source links point to mainline as of 2026-12-30, commit

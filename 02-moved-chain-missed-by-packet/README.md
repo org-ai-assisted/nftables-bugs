@@ -4,10 +4,16 @@ Status: undocumented.
 
 ## Summary
 
-One transaction replaces a drop chain by a drop chain with an earlier priority.
-Another base chain runs between the two positions. A packet that is inside of
-that middle chain during the transaction can pass, although both rulesets have an
-explicit `drop` rule.
+One transaction replaces a drop chain by another drop chain. The new chain runs
+earlier than the old one, and another base chain runs in between. A packet that
+is inside of that middle chain during the transaction can pass, although both
+rulesets have an explicit `drop` rule.
+
+This happens in two ways:
+
+- The new chain has an earlier priority.
+- The priority stays the same, and the middle chain has that priority too. The
+  kernel puts a new chain in front of all chains with the same priority.
 
 ## Expected
 
@@ -15,21 +21,23 @@ Every packet meets the old or the new drop rule.
 
 ## Actual
 
-Reproduced. Kernel 6.18.64, nft 1.1.3, 6 of 6 runs. Output of one run:
+Reproduced. Kernel 6.18.64, nft 1.1.3. Output of one run:
 
-    move, middle chain 5000 rules         transactions   166   packets that got through    21
-    move, middle chain 100 rules          transactions   186   packets that got through     1
-    same place, middle chain 5000 rules   transactions   168   packets that got through     0
-    move in two transactions, 5000 rules  transactions   304   packets that got through     0
+    move, middle chain 5000 rules         transactions   154   packets that got through    15
+    move, middle chain 100 rules          transactions   180   packets that got through     1
+    same priority as the middle chain     transactions   106   packets that got through    16
+    no chain in between                   transactions   181   packets that got through     0
+    move in two transactions, 5000 rules  transactions   332   packets that got through     0
     REPRODUCED: packets passed although old and new ruleset drop everything
 
-- Middle chain of 5000 rules: 15 to 21 packets per run.
-- Middle chain of 100 rules: 1 packet in one of the 6 runs, 0 in the others.
+- Earlier priority, middle chain of 5000 rules: 15 to 21 packets per run.
+- Same priority, 5000 rules: 8 to 16 packets in 3 of 3 runs.
+- Earlier priority, 100 rules: 0 or 1 packet per run.
 - Half of the moves go back to the later priority. By the source, only a move to
   the earlier priority can leak.
 
 Kernel 7.3.11, 2 of 2 runs: 21 and 1 packets with 5000 rules, 0 and 2 with 100
-rules, 0 in the other two cases.
+rules. The case with the same priority was not run on that kernel.
 
 The long middle chain only makes the race easier to hit.
 
@@ -58,26 +66,28 @@ Each chain looks up the active generation on its own:
 So one packet can see the old generation in one chain and the new one in the
 next.
 
-A replacement at the **same** priority did not leak in the test. The new chain is
-put directly in front of the old one
-([core.c L147](https://github.com/torvalds/linux/blob/f69035c81d74357401522b7e4275fa6d7f482a85/net/netfilter/core.c#L147)),
-so there is no chain in between that a packet could be in. A much smaller window
-between the two remains by the source, not reproduced.
+A new chain is put in front of the first chain whose priority is not lower
+([core.c L147](https://github.com/torvalds/linux/blob/f69035c81d74357401522b7e4275fa6d7f482a85/net/netfilter/core.c#L147)).
+So with the same priority, every chain that was loaded after the old one runs
+between the new and the old one.
+
+Without a chain in between, the test found no gap. A much smaller window remains
+by the source, not reproduced.
 
 By the same logic, moving a drop rule to an earlier hook, for example from input
 to prerouting, should have the same gap. Not tested.
 
 ## Workaround
 
-- Do not move a chain and delete the old one in the same transaction. Load the
-  new chain first, delete the old one in a second transaction: 0 packets in the
-  test.
 - If the priority stays the same: `flush table` and keep the chain.
+- To move a chain: load the new chain first, delete the old one in a second
+  transaction. 0 packets in the test.
 
 ## Impact
 
-Low. The window is about as long as a packet needs for the chains in between, and
-it needs a reload that changes the priority.
+Low for a single reload: the window is about as long as a packet needs for the
+chains in between. But it needs nothing unusual, only `delete table` or
+`flush ruleset` in the file and a second table that uses the same priority.
 
 ## Reported before
 

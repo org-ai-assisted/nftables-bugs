@@ -68,6 +68,9 @@ def main() -> int:
                 before = dropped_icmps()
                 results = [connect(family, address, blocking) for _ in range(RUNS)]
                 errors = ",".join(sorted({error for error, _ in results}))
+                if errors != "ECONNREFUSED":
+                    print(f"CANNOT RUN: {name}: {errors} instead of ECONNREFUSED")
+                    return 2
                 slowest[(verdict, blocking, name)] = max(seconds for _, seconds in results)
                 times = " ".join(f"{seconds * 1000:7.1f}" for _, seconds in results)
                 print(f"{verdict:21}  {'blocking' if blocking else 'non-blocking':12}  {name}"
@@ -86,13 +89,11 @@ def main() -> int:
 
 if __name__ == "__main__":
     os.environ["PATH"] += ":/usr/sbin:/sbin"
-    if sys.argv[1:] != ["--inside"]:
-        os.execvp(
-            "unshare",
-            ["unshare", "--user", "--map-root-user", "--net", "--",
-             sys.executable, "-Bsu", os.path.abspath(__file__), "--inside"],
-        )
     try:
+        if sys.argv[1:] != ["--inside"]:
+            unshare = ["unshare", "--user", "--map-root-user", "--net", "--"]
+            subprocess.run([*unshare, "true"], check=True)
+            os.execvp("unshare", [*unshare, sys.executable, "-Bsu", os.path.abspath(__file__), "--inside"])
         sys.exit(main())
     except (OSError, subprocess.CalledProcessError) as error:
         print(f"CANNOT RUN: {error}")

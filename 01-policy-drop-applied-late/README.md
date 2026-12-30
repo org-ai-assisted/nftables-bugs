@@ -87,6 +87,9 @@ Any one of these closed the gap in the test:
 - Create the new table under another name, then delete the old one, in the same
   transaction. The new policy is then applied before the old chain goes away.
 
+The first and the third delete a chain, so they still have the smaller gap of
+[02](../02-moved-chain-missed-by-packet/) if another chain has the same priority.
+
 ## Impact
 
 A short gap at each reload, for packets that only the policy would drop. A

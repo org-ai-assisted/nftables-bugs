@@ -11,6 +11,8 @@ Status: background, not a bug. `flush table` is a workaround for
   one, `drop` or `accept`.
 - **Set elements.** Old elements stay and the new ones are added. An address that
   was removed from an allow list in the file is still allowed.
+- **Chains.** A chain that the new file no longer has stays, without rules but
+  with its policy.
 - Maps, named counters and flowtables, see
   [03](../03-offloaded-flow-survives-drop/).
 
@@ -63,6 +65,7 @@ The commit then changes the policy only for accept or drop
 ## Advice
 
 - Always write the policy.
+- Delete chains that are no longer used.
 - Declare each set, then `flush set`, then add its elements.
 - Delete flowtables, see [03](../03-offloaded-flow-survives-drop/).
 

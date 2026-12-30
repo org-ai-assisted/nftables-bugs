@@ -96,10 +96,11 @@ def ask(source_port: int, seconds: float) -> None:
     print(answers, requests)
 
 
-def new_namespace(peer: str, router: str, address: str) -> tuple[subprocess.Popen, list[str]]:
-    """Add a machine behind the router. Returns its process and the command to enter it."""
+def new_namespace(processes: list, peer: str, router: str, address: str) -> list[str]:
+    """Add a machine behind the router. Returns the command to enter it."""
     own = os.stat("/proc/self/ns/net").st_ino
     holder = subprocess.Popen(["unshare", "--net", "--", "sleep", "120"])
+    processes.append(holder)
     while os.stat(f"/proc/{holder.pid}/ns/net").st_ino == own:
         time.sleep(0.01)
     enter = ["nsenter", f"--net=/proc/{holder.pid}/ns/net", "--"]
@@ -109,17 +110,15 @@ def new_namespace(peer: str, router: str, address: str) -> tuple[subprocess.Pope
     run(*enter, "ip", "address", "add", f"{address}/24", "dev", "eth0")
     run(*enter, "ip", "link", "set", "dev", "eth0", "up")
     run(*enter, "ip", "route", "add", "default", "via", router)
-    return holder, enter
+    return enter
 
 
 def main() -> int:
     """Run all cases."""
-    processes = []
+    processes: list[subprocess.Popen] = []
     try:
-        client, enter_client = new_namespace("to_client", "10.1.0.1", CLIENT)
-        processes.append(client)
-        server, enter_server = new_namespace("to_server", "10.2.0.1", SERVER)
-        processes.append(server)
+        enter_client = new_namespace(processes, "to_client", "10.1.0.1", CLIENT)
+        enter_server = new_namespace(processes, "to_server", "10.2.0.1", SERVER)
         with open("/proc/sys/net/ipv4/ip_forward", "w", encoding="ascii") as file:
             file.write("1")
 
@@ -157,6 +156,9 @@ def main() -> int:
             process.kill()
             process.wait()
 
+    if after["flush table, flow not offloaded"]:
+        print("CANNOT RUN: a flow continues that is not offloaded")
+        return 2
     if after["flush table"]:
         print("REPRODUCED: the offloaded flow continues past a ruleset that drops everything")
         return 0
@@ -171,13 +173,11 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["ask"]:
         ask(int(sys.argv[2]), float(sys.argv[3]))
         sys.exit(0)
-    if sys.argv[1:] != ["--inside"]:
-        os.execvp(
-            "unshare",
-            ["unshare", "--user", "--map-root-user", "--net", "--",
-             sys.executable, "-Bsu", os.path.abspath(__file__), "--inside"],
-        )
     try:
+        if sys.argv[1:] != ["--inside"]:
+            unshare = ["unshare", "--user", "--map-root-user", "--net", "--"]
+            subprocess.run([*unshare, "true"], check=True)
+            os.execvp("unshare", [*unshare, sys.executable, "-Bsu", os.path.abspath(__file__), "--inside"])
         sys.exit(main())
     except (OSError, subprocess.CalledProcessError) as error:
         print(f"CANNOT RUN: {error}")
