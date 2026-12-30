@@ -85,6 +85,7 @@ automated requests with a bot check, so they were covered by web search only.
 
 ## License
 
-AGPL-3+, see [COPYING](COPYING).
+CC0-1.0, see [COPYING](COPYING). Short quotes from other projects keep the license of
+their source.
 
 AI-Assisted.
