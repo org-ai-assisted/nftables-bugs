@@ -18,6 +18,7 @@ import subprocess
 import sys
 import time
 
+CLIENT = "10.1.0.2"
 SERVER = "10.2.0.2"
 PORT = 7000
 ROUNDS = 20
@@ -78,7 +79,7 @@ def serve() -> None:
 def ask(source_port: int, seconds: float) -> None:
     """Send requests, print 'ANSWERS REQUESTS'. 0 seconds: a fixed number of requests."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sock.bind(("0.0.0.0", source_port))
+    sock.bind((CLIENT, source_port))
     sock.connect((SERVER, PORT))
     sock.settimeout(0.1)
     requests = answers = 0
@@ -115,7 +116,7 @@ def main() -> int:
     """Run all cases."""
     processes = []
     try:
-        client, enter_client = new_namespace("to_client", "10.1.0.1", "10.1.0.2")
+        client, enter_client = new_namespace("to_client", "10.1.0.1", CLIENT)
         processes.append(client)
         server, enter_server = new_namespace("to_server", "10.2.0.1", SERVER)
         processes.append(server)
@@ -125,6 +126,7 @@ def main() -> int:
         this = [sys.executable, "-Bsu", os.path.abspath(__file__)]
         echo = subprocess.Popen([*enter_server, *this, "serve"], stdout=subprocess.PIPE)
         processes.append(echo)
+        assert echo.stdout is not None
         echo.stdout.readline()
 
         def answers(port: int, seconds: float = 0) -> tuple[int, int]:
